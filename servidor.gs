@@ -1,3 +1,4 @@
+/** @OnlyCurrentDoc */
 // ¿Qué comemos? Servidor de la app. Guarda cada familia en su hoja y las propuestas de la comunidad en otra.
 // La primera familia que se crea es la que revisa las propuestas (columna «revisa» de la hoja Familias).
 function doPost(e) {
