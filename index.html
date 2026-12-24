@@ -672,7 +672,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const I=(d)=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const IC={voto:I('<path d="M4 13v7h16v-7M8 9l3 3 5-6"/><path d="M2 13h20"/>'),reloj:I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),man:I('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>'),hoy:I('<circle cx="12" cy="12" r="5"/><path d="M3 4v5a2 2 0 0 0 2 2v9M21 4c-2 1-2.500 4-2.500 7H21v9"/>'),sem:I('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>'),pla:I('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>'),com:I('<path d="M5 8h14l-1.500 12h-11zM9 8a3 3 0 0 1 6 0"/>'),
 sol:I('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/>'),luna:I('<path d="M20 14A8.500 8.500 0 0 1 10 4a8.500 8.500 0 1 0 10 10z"/>'),men:I('<path d="M4 7h16M4 12h16M4 17h16"/>'),x:I('<path d="M6 6l12 12M18 6 6 18"/>'),ok:I('<path d="m5 12.500 4.500 4.500L19 7.500"/>'),mas:I('<path d="M12 5v14M5 12h14"/>'),izq:I('<path d="m14 6-6 6 6 6"/>'),der:I('<path d="m10 6 6 6-6 6"/>'),aba:I('<path d="m6 9 6 6 6-6"/>'),otra:I('<path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5"/>'),pin:I('<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>'),est:I('<path d="m12 4 2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z"/>'),cmb:I('<circle cx="9" cy="9" r="6"/><circle cx="15" cy="15" r="6"/>'),cor:I('<path d="M12 20S4 15 4 9.200A4.200 4.200 0 0 1 12 7a4.200 4.200 0 0 1 8 2.200C20 15 12 20 12 20z"/>'),lupa:I('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.500-4.500"/>'),gente:I('<circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-4 2.500-6 6-6s6 2 6 6M16 5a3.500 3.500 0 0 1 0 6.500M17.500 14.500c2.300.7 3.500 2.600 3.500 5.500"/>'),plata:I('<path d="M12 3v18M16.500 7.500C16 6 14.500 5.200 12 5.200S7.500 6.300 7.500 8.500 9.500 11.500 12 12s4.500 1.200 4.500 3.500-2 3.300-4.500 3.300-4.200-1-4.700-2.500"/>'),baj:I('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),sub:I('<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>'),tacho:I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),env:I('<path d="M21 3 3 10l7 4 4 7zM10 14 21 3"/>'),ay:I('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'),volver:I('<path d="M3 12a9 9 0 1 0 3-6.700L3 8M3 3v5h5"/>')};
-const K='que-comemos',VER='23, del 24/12/2026';
+const K='que-comemos',VER='24, del 24/12/2026';
 $('[data-menu]').innerHTML=IC.men;$('[data-fam]').innerHTML=IC.gente;$('nav').innerHTML=[['hoy', 'Hoy'], ['cmb', 'Combinar'], ['sem', 'Calendario'], ['pla', 'Platos'], ['com', 'Compras']].map(([v,n])=>`<button data-v="${v}">${IC[v]}${n}</button>`).join('');
 /* familias: la primera usa la clave de siempre; cada una tiene sus platos, su calendario y sus precios */
 let F;try{F=JSON.parse(localStorage.getItem(K+'-familias'))}catch(e){}if(!F||!F.l)F={act:'',l:[{id:'',n:'Nuestra familia'}]};
@@ -1201,7 +1201,7 @@ function familia(){const dl=abrir('');let alta=null,otra=null;
     ${F.act?`<div class="pie"><button class="btn txro" data-bf>${IC.tacho}Eliminar «${esc(famN())}»</button></div>`:''}</div>`;dl.scrollTop=y};p();
   const toma=()=>{if($('#an',dl))alta.n=$('#an',dl).value.trim();if($('#on',dl)){otra.n=$('#on',dl).value.trim();otra.g=$('#og',dl).value.trim()}};
   const ver=s=>{const e=$(s,dl);if(e){e.scrollIntoView({block:'center'});e.focus()}};
-  dl.addEventListener('change',e=>{const v=e.target.value.trim(),i=e.target.dataset;if('nf'in i){if(v){F.l.find(x=>x.id===F.act).n=v;guardarF();pintar()}else e.target.value=famN()}
+  dl.addEventListener('change',e=>{const v=e.target.value.trim(),i=e.target.dataset;if('nf'in i){if(v){F.l.find(x=>x.id===F.act).n=v;guardarF();E.nf=v;guardar();pintar()}else e.target.value=famN()}
     else if(i.fn){const x=E.fam.find(x=>x.id===i.fn);if(v){x.n=v;guardar();pintar()}else e.target.value=x.n}});
   dl.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.classList.contains('x'))return;const s=b.dataset;toma();
     if(s.qz){dl.close();queCome(s.qz)}
@@ -1331,7 +1331,7 @@ addEventListener('visibilitychange',alTanto);setInterval(alTanto,20000);
    Los datos viven en una planilla de Google de la familia. Las fotos y los precios estimados no viajan. */
 const SK=()=>llave()+'-sinc';const leerS=()=>{try{S=JSON.parse(localStorage.getItem(SK()))}catch(e){S=null}};
 const guardarS=()=>{try{S?localStorage.setItem(SK(),JSON.stringify(S)):localStorage.removeItem(SK())}catch(e){}};
-const M1=['dias','casa','extra','cole','pos','av','vv','cv'],UNO=['man','fam','tope','sob','vot'];
+const M1=['dias','casa','extra','cole','pos','av','vv','cv'],UNO=['man','fam','tope','sob','vot','nf'];
 function plano(e){const r={},j=JSON.stringify;for(const d of e.pl){const{foto,...x}=d;r['pl/'+d.id]=j(x)}for(const v of e.ev)r['ev/'+v.id]=j(v);
   for(const g of M1)for(const k in e[g]||{})if(e[g][k])r[g+'/'+k]=j(e[g][k]);else if(e[g][k]===0)r[g+'/'+k]='0';
   for(const l in e.ok)for(const k in e.ok[l])r['ok/'+l+'/'+k]='1';for(const k in e.pre)if(!e.pre[k].e)r['pre/'+k]=j(e.pre[k]);for(const k of UNO)if(e[k]!==undefined)r[k]=j(e[k]);return r}
@@ -1346,7 +1346,7 @@ let relojS=0,yendo=false,errS='';
 function anotar(){if(!S)return;const f=plano(E),t=Date.now();let n=0;for(const c in f){const h=marcaT(f[c]);if(S.b[c]!==h){S.b[c]=h;S.m[c]=t;S.p[c]=1;n++}}for(const c in S.b)if(S.b[c]&&!(c in f)){S.b[c]='';S.m[c]=t;S.p[c]=1;n++}if(n){guardarS();clearTimeout(relojS);relojS=setTimeout(sincronizar,900)}}
 async function pedir(u,o){const c=new AbortController,t=setTimeout(()=>c.abort(),30000);try{const r=await fetch(u,{method:'POST',body:JSON.stringify(o),signal:c.signal});const j=await r.json();if(j.error)throw Error(j.error);if(!Array.isArray(j.c))throw Error('direccion');if(S&&o.k===S.k&&j.r!==undefined){S.rev=j.rev;S.pen=j.pen}return j}finally{clearTimeout(t)}}
 function recibir(l){let n=0;const nu=E.vot&&E.vot.k;for(const[c,t,v]of l){if(t<=(S.m[c]||0))continue;try{aplicar(E,c,v)}catch(e){continue}S.m[c]=t;delete S.p[c];n++}
-  if(!n)return 0;E=alDia(E);const f=plano(E);for(const[c]of l)if(!S.p[c])S.b[c]=c in f?marcaT(f[c]):'';if((E.vot&&E.vot.k)!==nu||votAct())ideas=null;
+  if(!n)return 0;E=alDia(E);if(E.nf&&E.nf!==famN()){F.l.find(x=>x.id===F.act).n=String(E.nf).slice(0,24);guardarF()}const f=plano(E);for(const[c]of l)if(!S.p[c])S.b[c]=c in f?marcaT(f[c]):'';if((E.vot&&E.vot.k)!==nu||votAct())ideas=null;
   try{localStorage.setItem(llave(),JSON.stringify(E))}catch(e){}return n}
 async function sincronizar(){if(!S||yendo)return;yendo=true;const s=S,p=Object.keys(S.p),f=plano(E),env=[];let tam=0;for(const c of p){const v=c in f?f[c]:'';if(v.length>45000){delete S.p[c];continue}if(tam+v.length>400000)break;tam+=v.length;env.push([c,S.m[c],v])}
   try{const pn=S.pen;const r=await pedir(S.u,{k:S.k,d:S.r,c:env});if(S!==s)return;for(const[c,t]of env)if(S.m[c]===t)delete S.p[c];const n=recibir(r.c)||(pn!==S.pen?1:0);S.r=r.r;S.h=Date.now();errS='';guardarS();
@@ -1360,7 +1360,7 @@ const CLA=/^[a-f0-9]{6}-[a-f0-9]{18}$/,codigoS=()=>S.u===nube()?S.k:b64(JSON.str
 const esUrl=u=>/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)||(/^http:\/\/localhost:\d+\//.test(u)&&location.hostname==='localhost');
 async function unirse(u,k){const r=await pedir(u,{k,d:0,c:[]});if(r.c.length){if(!await preguntar('¿Traer lo de la familia?',`Reemplaza lo que hay ahora en «${esc(famN())}» en este aparato.`,'Traer',0))return false;
     const e={...nuevo(),pl:[],ev:[],dias:{},ok:{},extra:{},cole:{},casa:{},pos:{},av:{},vv:{},cv:{}};UNO.forEach(x=>{if(x!=='fam')delete e[x]});E=e;S={u,k,r:0,m:{},p:{},b:{}};recibir(r.c);S.r=r.r}
-  else{S={u,k,r:0,m:{},p:{},b:{}};anotar()}
+  else{E.nf=famN();S={u,k,r:0,m:{},p:{},b:{}};anotar()}
   S.h=Date.now();guardarS();anotar();ideas=null;pintar();await sincronizar();return true}
 function copiar(t,ok){const f=()=>{const a=document.createElement('textarea');a.value=t;($$('dialog[open]').pop()||document.body).appendChild(a);a.select();let r=false;try{r=document.execCommand('copy')}catch(e){}a.remove();toast(r?ok:'No se pudo copiar')};navigator.clipboard&&isSecureContext?navigator.clipboard.writeText(t).then(()=>toast(ok),f):f()}
 function compartir(cod='',dir=0){const dl=abrir('');let paso=cod||dir?'c':'',mal='',ocup=false;
