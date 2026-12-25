@@ -4,7 +4,7 @@
 function doPost(e) {
   try {
     const q = JSON.parse(e.postData.contents);
-    const que = { crear: crear, proponer: proponer, comunidad: comunidad, pendientes: pendientes, resolver: resolver, precios: precios, app: app, admClave: admClave, admPoner: admPoner, admPrecio: admPrecio, admHistoria: admHistoria, admCambio: admCambio, admDeshacer: admDeshacer, admResumen: admResumen };
+    const que = { crear: crear, proponer: proponer, comunidad: comunidad, pendientes: pendientes, resolver: resolver, precios: precios, app: app, admClave: admClave, admPoner: admPoner, admPrecio: admPrecio, admHistoria: admHistoria, admCambio: admCambio, admDeshacer: admDeshacer, admResumen: admResumen, decidir: decidir };
     return salida((que[q.a] || sincronizar)(q));
   } catch (x) { return salida({ error: String((x && x.message) || x) }); }
 }
@@ -23,13 +23,45 @@ function tope(n, max) { const k = 'tope-' + n, v = Number(memo().get(k) || 0) + 
 
 /* ---- familias ---- */
 const FAM = ['id', 'huella', 'creada', 'revisa'];
-function crear() {
+function crear(q) {
   tope('crear', 40);
   return trancado(() => {
     const h = hoja('Familias', FAM), l = filas(h, 4), id = azar(6), k = id + '-' + azar(18);
     h.getRange(l.length + 2, 1, 1, 4).setNumberFormat('@').setValues([[id, huella(k), hoy(), l.length ? '' : 'si']]);
-    return { k: k, c: [] };
+    if (!q || !q.con) return { k: k, c: [] };
+    const de = azar(18); ponerDecide(id, de);
+    return { k: k, de: de, c: [] };
   });
+}
+
+/* ---- quién decide: cada familia tiene una clave que solo tienen los aparatos de quienes deciden ----
+   Sin ella no se puede reemplazar todo con una copia, cambiar quién decide ni sacar integrantes.
+   Si una familia la pierde, se borra su fila de la hoja «Deciden» y se habilita de nuevo desde la app. */
+const DEC = ['familia', 'huella'];
+function claveDecide(id) {
+  const g = memo().get('dec-' + id); if (g !== null) return g === 'no' ? '' : g;
+  const x = filas(hoja('Deciden'), 2).find(y => y[0] === id), h = x ? x[1] : ''; memo().put('dec-' + id, h || 'no', 600); return h;
+}
+function ponerDecide(id, de) {
+  const h = hoja('Deciden', DEC), n = filas(h, 2).length;
+  h.getRange(n + 2, 1, 1, 2).setNumberFormat('@').setValues([[id, huella(id + '|' + de)]]); memo().remove('dec-' + id);
+}
+function decidir(q) {
+  const f = familia(q.k), de = String(q.de || ''); if (!/^[a-f0-9]{18}$/.test(de)) throw Error('dato');
+  return trancado(() => {
+    const x = filas(hoja('Deciden', DEC), 2).find(y => y[0] === f.id);
+    if (!x) ponerDecide(f.id, de); else if (x[1] !== huella(f.id + '|' + de)) throw Error('decide');
+    return { c: [], ok: 1 };
+  });
+}
+/* ¿el cambio en la lista de integrantes toca quién decide o saca a alguien? */
+function tocaDecision(antes, ahora) {
+  let a, b; try { a = JSON.parse(antes); } catch (x) { return false; }
+  if (!Array.isArray(a) || !a.length) return false;
+  try { b = JSON.parse(ahora); } catch (x) { return true; }
+  if (!Array.isArray(b)) return true;
+  const ids = l => l.map(p => String(p && p.id)), deciden = l => ids(l.length === 1 ? l : l.filter(p => p && p.adm)).sort().join(), hay = ids(b);
+  return ids(a).some(i => hay.indexOf(i) < 0) || deciden(a) !== deciden(b);
 }
 function familia(k) {
   k = String(k); const id = k.split('-')[0], g = memo().get('fam-' + id); let f = g && JSON.parse(g);
@@ -40,6 +72,9 @@ function familia(k) {
 function sincronizar(q) {
   const f = familia(q.k), n = 'f-' + f.id, extra = f.rev ? { rev: 1, pen: cuantas() } : {};
   const r0 = memo().get('r-' + f.id);
+  const clave = claveDecide(f.id), puede = !!clave && !!q.de && clave === huella(f.id + '|' + String(q.de));
+  extra.dk = clave ? 1 : 0; extra.dec = puede ? 1 : 0;
+  if (clave && !puede && q.rem && q.c.length) throw Error('decide');
   if (!q.c.length) {
     if (r0 !== null && Number(r0) <= q.d) return Object.assign({ r: Number(r0), c: [] }, extra);
     const l = filas(hoja(n), 4), r = l.reduce((m, x) => Math.max(m, Number(x[2])), 0);
@@ -49,9 +84,11 @@ function sincronizar(q) {
   return trancado(() => {
     const h = hoja(n, ['dato', 'hora', 'vuelta', 'valor']), l = filas(h, 4), donde = {}, mios = {}; let r = 0, cambio = false;
     l.forEach((x, i) => { donde[x[0]] = i; r = Math.max(r, Number(x[2])); }); r++;
+    const no = [];
     q.c.forEach(c => {
       const i = donde[c[0]], x = [String(c[0]), String(c[1]), String(r), String(c[2])];
       if (x[3].length > 45000) return;
+      if (clave && !puede && x[0] === 'fam' && i !== undefined && tocaDecision(l[i][3], x[3])) { no.push(x[0]); return; }
       if (i === undefined) { donde[c[0]] = l.length; l.push(x); }
       else if (Number(l[i][1]) < c[1]) l[i] = x;
       else return;
@@ -59,7 +96,8 @@ function sincronizar(q) {
     });
     if (l.length > 6000) throw Error('lleno');
     if (cambio) { h.getRange(2, 1, l.length, 4).setNumberFormat('@').setValues(l); memo().put('r-' + f.id, String(r), 21600); } else r--;
-    return Object.assign({ r: r, c: l.filter(x => Number(x[2]) > q.d && !mios[x[0]]).map(x => [x[0], Number(x[1]), x[3]]) }, extra);
+    /* lo rechazado vuelve como está guardado, para que el aparato lo deje como estaba */
+    return Object.assign({ r: r, no: no, c: l.filter(x => no.indexOf(x[0]) >= 0 || (Number(x[2]) > q.d && !mios[x[0]])).map(x => [x[0], Number(x[1]), x[3]]) }, extra);
   });
 }
 
