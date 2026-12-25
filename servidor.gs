@@ -4,7 +4,7 @@
 function doPost(e) {
   try {
     const q = JSON.parse(e.postData.contents);
-    const que = { crear: crear, proponer: proponer, comunidad: comunidad, pendientes: pendientes, resolver: resolver, precios: precios };
+    const que = { crear: crear, proponer: proponer, comunidad: comunidad, pendientes: pendientes, resolver: resolver, precios: precios, app: app, admClave: admClave, admPoner: admPoner, admPrecio: admPrecio, admHistoria: admHistoria, admCambio: admCambio, admDeshacer: admDeshacer, admResumen: admResumen };
     return salida((que[q.a] || sincronizar)(q));
   } catch (x) { return salida({ error: String((x && x.message) || x) }); }
 }
@@ -27,7 +27,7 @@ function crear() {
   tope('crear', 40);
   return trancado(() => {
     const h = hoja('Familias', FAM), l = filas(h, 4), id = azar(6), k = id + '-' + azar(18);
-    h.getRange(l.length + 2, 1, 1, 4).setNumberFormat('@').setValues([[id, huella(k), new Date().toISOString().slice(0, 10), l.length ? '' : 'si']]);
+    h.getRange(l.length + 2, 1, 1, 4).setNumberFormat('@').setValues([[id, huella(k), hoy(), l.length ? '' : 'si']]);
     return { k: k, c: [] };
   });
 }
@@ -73,7 +73,7 @@ function proponer(q) {
   return trancado(() => {
     const h = hoja('Propuestas', PRO), l = lasPro(); if (l.filter(x => x[1] === 'pendiente').length >= 500) throw Error('muchas');
     const id = 'c' + azar(9);
-    h.getRange(l.length + 2, 1, 1, 7).setNumberFormat('@').setValues([[id, 'pendiente', new Date().toISOString().slice(0, 10), q.t, String(q.n).slice(0, 60), '0', dato]]);
+    h.getRange(l.length + 2, 1, 1, 7).setNumberFormat('@').setValues([[id, 'pendiente', hoy(), q.t, String(q.n).slice(0, 60), '0', dato]]);
     memo().remove('pen'); return { id: id, c: [] };
   });
 }
@@ -83,11 +83,11 @@ function comunidad(q) {
   return { r: r, c: [], l: l.filter(x => Number(x[5]) > q.d).map(x => [x[0], x[3], x[1] === 'sumada' ? x[6] : '', x[2]]) };
 }
 function pendientes(q) {
-  if (!familia(q.k).rev) throw Error('permiso');
+  admin(q);
   return { c: [], l: lasPro().filter(x => x[1] === 'pendiente').map(x => [x[0], x[3], x[6], x[2]]) };
 }
 function resolver(q) {
-  if (!familia(q.k).rev) throw Error('permiso');
+  admin(q);
   return trancado(() => {
     const h = hoja('Propuestas', PRO), l = lasPro(), i = l.findIndex(x => x[0] === q.id); if (i < 0) throw Error('dato');
     l[i][1] = q.ok ? 'sumada' : 'descartada'; l[i][5] = String(l.reduce((m, x) => Math.max(m, Number(x[5])), 0) + 1);
@@ -96,6 +96,73 @@ function resolver(q) {
     memo().remove('com'); memo().remove('pen'); return { c: [] };
   });
 }
+
+/* ---- administrar la app: lo que se guarda acá les llega a todas las familias ----
+   Solo entra la familia que revisa (la primera que se creó) y con su clave. Si se olvidan la clave,
+   se borra la fila de la hoja «Administrar» y la app pide una nueva. */
+const ADM = ['familia', 'huella'], APP = ['clave', 'vuelta', 'valor'], CAM = ['id', 'fecha', 'quien', 'clave', 'antes'];
+function claveDe(id) { const x = filas(hoja('Administrar'), 2).find(y => y[0] === id); return x ? x[1] : ''; }
+function admin(q) {
+  const f = familia(q.k); if (!f.rev) throw Error('permiso');
+  const h = claveDe(f.id), m = 'mal-' + f.id; if (!h) throw Error('sinclave');
+  if (Number(memo().get(m) || 0) >= 8) throw Error('espera');
+  if (h !== huella(f.id + '|' + String(q.ad || ''))) { memo().put(m, String(Number(memo().get(m) || 0) + 1), 900); throw Error('claveadm'); }
+  return f;
+}
+function admClave(q) {
+  const f = familia(q.k); if (!f.rev) throw Error('permiso'); const hay = claveDe(f.id);
+  if (!q.nueva) { if (!hay) return { c: [], falta: 1 }; admin(q); return { c: [], ok: 1 }; }
+  if (hay) admin(q); if (String(q.nueva).length < 4) throw Error('corta');
+  return trancado(() => { const h = hoja('Administrar', ADM), l = filas(h, 2), i = l.findIndex(x => x[0] === f.id);
+    h.getRange((i < 0 ? l.length : i) + 2, 1, 1, 2).setNumberFormat('@').setValues([[f.id, huella(f.id + '|' + String(q.nueva))]]); return { c: [], ok: 1 }; });
+}
+function app(q) {
+  const g = memo().get('app'); if (g !== null && Number(g) <= q.d) return { r: Number(g), l: [], c: [] };
+  const l = filas(hoja('App'), 3), r = l.reduce((m, x) => Math.max(m, Number(x[1])), 0); memo().put('app', String(r), 600);
+  /* las fotos pesan: si es mucho, va en tandas */
+  const t = l.filter(x => Number(x[1]) > q.d).sort((a, b) => a[1] - b[1]); let n = 0, tam = 0;
+  while (n < t.length && (tam < 1200000 || t[n][1] === t[n - 1][1])) tam += t[n++][2].length;
+  return { r: n < t.length ? Number(t[n - 1][1]) : r, mas: n < t.length ? 1 : 0, c: [], l: t.slice(0, n).map(x => [x[0], x[2]]) };
+}
+function anotarCambio(quien, clave, antes) {
+  const h = hoja('Cambios', CAM), n = Math.max(0, h.getLastRow() - 1);
+  h.getRange(n + 2, 1, 1, 5).setNumberFormat('@').setValues([['h' + azar(8), new Date().toISOString(), String(quien || '').slice(0, 20), clave, antes]]);
+}
+/* devuelve lo que había */
+function ponerApp(pares) {
+  const h = hoja('App', APP), l = filas(h, 3), r = l.reduce((m, x) => Math.max(m, Number(x[1])), 0) + 1, antes = [];
+  pares.forEach(p => { const c = String(p[0]), v = String(p[1]); if (!/^(pl|fo|sm)\/[a-z0-9]{1,24}$/i.test(c) || v.length > 45000) throw Error('dato'); if (v) { if (c.slice(0, 3) !== 'fo/') JSON.parse(v); else if (!/^data:image\/(jpeg|png|webp);base64,[\w+\/=]+$/.test(v)) throw Error('dato'); }
+    let i = l.findIndex(x => x[0] === c); antes.push(i < 0 ? '' : l[i][2]); if (i < 0) { i = l.length; l.push([]); } l[i] = [c, String(r), v];
+    h.getRange(i + 2, 1, 1, 3).setNumberFormat('@').setValues([l[i]]); });
+  memo().remove('app'); return antes;
+}
+function admPoner(q) {
+  admin(q); return trancado(() => { const p = q.l.slice(0, 40), a = ponerApp(p); p.forEach((x, i) => { if (a[i] !== String(x[1])) anotarCambio(q.w, String(x[0]), a[i]); }); return { c: [] }; });
+}
+function filaPrecio(clave) {
+  const h = hojaPrecios(), n = h.getLastRow() - 1, c = clave.split('|'), t = n > 0 ? h.getRange(2, 1, n, 8).getValues() : [];
+  const i = t.findIndex(f => String(f[0]).trim().toLowerCase() === c[0] && String(f[1]).trim().toLowerCase() === c[1]); return { h: h, n: n, i: i, f: i < 0 ? null : t[i] };
+}
+function escribirPrecio(clave, f) {
+  const x = filaPrecio(clave), a = x.f ? JSON.stringify(x.f.map((v, i) => i === 7 ? fecha(v) : v)) : '', i = x.i < 0 ? x.n : x.i, c = clave.split('|');
+  const v = f || [x.f ? x.f[0] : c[0], c[1], '', '', '', '', '', '']; if (x.f) v[0] = x.f[0];
+  x.h.getRange(i + 2, 1, 1, 8).setValues([v]); memo().remove('precios'); return a;
+}
+function admPrecio(q) {
+  admin(q); const p = q.p, k = String(p.k); if (!/^[^|<>]{1,40}\|[a-z]{1,8}$/.test(k)) throw Error('dato');
+  const v = Number(p.v) || 0, m = Number(p.m) || v, tx = (t, n) => String(t || '').replace(/[<>]/g, '').trim().slice(0, n);
+  return trancado(() => { const a = escribirPrecio(k, v ? [tx(p.n, 40), k.split('|')[1], v, Math.min(m, v), tx(p.l, 80), tx(p.d, 90), tx(p.d2 || p.d, 90), hoy()] : null); anotarCambio(q.w, 'pr/' + k, a); return { c: [] }; });
+}
+function admHistoria(q) {
+  admin(q); const l = filas(hoja('Cambios'), 5); return { c: [], l: l.slice(-30).reverse().map(x => [x[0], x[1], x[2], x[3]]) };
+}
+function admCambio(q) { admin(q); const x = filas(hoja('Cambios'), 5).find(y => y[0] === q.id); if (!x) throw Error('dato'); return { c: [], k: x[3], v: x[4] }; }
+function admDeshacer(q) {
+  admin(q); return trancado(() => { const x = filas(hoja('Cambios'), 5).find(y => y[0] === q.id); if (!x) throw Error('dato'); let a;
+    if (x[3].slice(0, 3) === 'pr/') a = escribirPrecio(x[3].slice(3), x[4] ? JSON.parse(x[4]) : null); else a = ponerApp([[x[3], x[4]]])[0];
+    anotarCambio(q.w, x[3], a); return { c: [] }; });
+}
+function admResumen(q) { admin(q); return { c: [], fam: filas(hoja('Familias', FAM), 4).length, pen: cuantas() }; }
 
 /* ---- precios: se cambian a mano en la hoja «Precios»; las familias reciben el aviso y eligen si los toman ---- */
 const PRE = ['Ingrediente', 'Por', 'Promedio', 'Más barato', 'Producto', 'De dónde sale el promedio', 'Dónde está más barato', 'Fecha'];
@@ -153,6 +220,7 @@ const INICIO = [["Aceite de canola","l",107.22,98.89,"Óptimo 900 ml","promedio 
 ["Alcaparras","u",124.9,124.9,"Emigrante 60 g","El Dorado","El Dorado","2026-12-24"],
 ["Alitas de pollo","kg",109,109,"Alitas","TuCompraUY","TuCompraUY","2026-12-24"],
 ["Almidón de maíz","kg",159.38,150,"Río de la Plata 400 g","promedio de Devoto, Disco, Géant y El Dorado","más barato en El Dorado","2026-12-24"],
+["Ananá en almíbar","lata",129,129,"Cosecha Dorada 850 g","Quesur","Quesur","2026-12-24"],
 ["Arroz","kg",75,75,"Saman blanco","promedio de Devoto, Disco y Géant","más barato en Devoto, Disco y Géant","2026-12-24"],
 ["Arvejas","lata",43,43,"Río de la Plata 300 g","promedio de Devoto, Disco y Géant","más barato en Devoto, Disco y Géant","2026-12-24"],
 ["Arvejas partidas","kg",100,100,"Arvejas secas 1 kg","El Molino","El Molino","2026-12-24"],
@@ -164,6 +232,7 @@ const INICIO = [["Aceite de canola","l",107.22,98.89,"Óptimo 900 ml","promedio 
 ["Bastones de pescado","kg",293.33,293.33,"Ártico 750 g","Glacial","Glacial","2026-12-24"],
 ["Berenjena","u",35.4,35.4,"Berenjena de 300 g","El Dorado","El Dorado","2026-12-24"],
 ["Bifes","kg",586.8,586.8,"Bife ancho","TuCompraUY","TuCompraUY","2026-12-24"],
+["Bolsa para horno","u","","","","","",""],
 ["Bondiola de cerdo","kg",179,179,"Bondiola de cerdo","TuCompraUY","TuCompraUY","2026-12-24"],
 ["Bondiola en fetas","kg",979,979,"Centenario","El Dorado","El Dorado","2026-12-24"],
 ["Boniato","kg",154,139,"Boniato zanahoria","promedio de Devoto, Disco, Géant y El Dorado","más barato en El Dorado","2026-12-24"],
@@ -270,8 +339,9 @@ const INICIO = [["Aceite de canola","l",107.22,98.89,"Óptimo 900 ml","promedio 
 ["Palta","u",59,59,"Palta Hass","promedio de Devoto, Disco y Géant","más barato en Devoto, Disco y Géant","2026-12-24"],
 ["Pamplona de cerdo","kg",542.5,542.5,"Pamplona","TuCompraUY","TuCompraUY","2026-12-24"],
 ["Pan árabe","u",36.67,36.67,"Pan pita, 3 unidades","TuCompraUY","TuCompraUY","2026-12-24"],
-["Pan de flauta","u",59,59,"Flauta de 215 g","SIPC","SIPC","2026-12-24"],
+["Pan de flauta","u",99,99,"Flauta familiar Pagnifique","Disco","Disco","2026-12-24"],
 ["Pan de hamburguesa","u",22.28,22.17,"Bimbo tortuga con sésamo 6 unidades","promedio de Devoto, Disco y Géant","más barato en Géant","2026-12-24"],
+["Pan de molde","u",159.9,159.9,"Bimbo lacteado grande 540 g","El Dorado","El Dorado","2026-12-24"],
 ["Pan de pancho","u",16.15,15.88,"Los Sorchantes 8 unidades","promedio de Devoto, Disco, Géant y El Dorado","más barato en Géant","2026-12-24"],
 ["Pan de sándwich","u",184.67,184,"Bimbo lactal sin sal 330 g","promedio de Devoto, Disco y Géant","más barato en Géant","2026-12-24"],
 ["Pan rallado","kg",231.88,211.25,"Los Sorchantes 800 g","promedio de Devoto, Disco, Géant y El Dorado","más barato en Devoto y Disco","2026-12-24"],
@@ -283,12 +353,14 @@ const INICIO = [["Aceite de canola","l",107.22,98.89,"Óptimo 900 ml","promedio 
 ["Peceto","kg",526.8,526.8,"Peceto en trozo","TuCompraUY","TuCompraUY","2026-12-24"],
 ["Pechuga de pollo","kg",499,499,"Suprema Avícolas del Oeste","promedio de Devoto, Disco y Géant","más barato en Devoto, Disco y Géant","2026-12-24"],
 ["Penne","kg",176.67,158,"Las Acacias trigo duro 500 g","promedio de Devoto, Disco y Géant","más barato en Devoto y Disco","2026-12-24"],
+["Peperoni","kg",574.52,574.52,"Sarubbi, precio mayorista","Tu Mayorista","Tu Mayorista","2026-12-24"],
 ["Pepino","u",11.25,11.25,"Pepino de 250 g","El Dorado","El Dorado","2026-12-24"],
 ["Perejil","atado",35.25,34,"Perejil","promedio de Devoto, Disco, Géant y El Dorado","más barato en Devoto, Disco y Géant","2026-12-24"],
 ["Pimentón","sobre",68,68,"Monte Cudine 25 g","promedio de Devoto, Disco y Géant","más barato en Devoto, Disco y Géant","2026-12-24"],
 ["Pimienta blanca molida","sobre","","","","","",""],
 ["Pimienta negra en grano","sobre",77,77,"Monte Cudine 25 g","El Dorado","El Dorado","2026-12-24"],
 ["Pimienta negra molida","sobre","","","","","",""],
+["Pizza muzzarella comprada","u",329.5,321,"Sibarita muzzarella 2 unidades","Devoto","el más bajo de 6 comercios en Cabacua","2026-12-24"],
 ["Polenta","kg",126,126,"Arcor Prestopronta 500 g","promedio de Devoto y Géant","más barato en Devoto y Géant","2026-12-24"],
 ["Pollo","kg",189,189,"Pollo entero","SIPC","SIPC","2026-12-24"],
 ["Polvo de hornear","sobre",70.47,69.9,"Royal 100 g","promedio de Devoto, Disco, Géant y El Dorado","más barato en El Dorado","2026-12-24"],
@@ -297,6 +369,7 @@ const INICIO = [["Aceite de canola","l",107.22,98.89,"Óptimo 900 ml","promedio 
 ["Provolone","kg",1035,1035,"Farming 200 g","El Dorado","El Dorado","2026-12-24"],
 ["Puerro","u",35,35,"Puerro","El Dorado","El Dorado","2026-12-24"],
 ["Queso","kg",620,620,"Dambo Colonial","promedio de Devoto, Disco y Géant","más barato en Devoto, Disco y Géant","2026-12-24"],
+["Queso azul","kg","","","","","",""],
 ["Queso cheddar","kg",660,660,"Conaprole 250 g","promedio de Devoto, Disco y Géant","más barato en Devoto, Disco y Géant","2026-12-24"],
 ["Queso en fetas","kg",537.5,530,"Conaprole de sándwich","promedio de Devoto, Disco, Géant y El Dorado","más barato en El Dorado","2026-12-24"],
 ["Queso rallado","kg",1599.69,1561.25,"Conaprole 80 g","promedio de Devoto, Disco, Géant y El Dorado","más barato en El Dorado","2026-12-24"],
