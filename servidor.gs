@@ -187,7 +187,7 @@ function anotarCambio(quien, clave, antes) {
 /* devuelve lo que había */
 function ponerApp(pares) {
   const h = hoja('App', APP), l = filas(h, 3), r = l.reduce((m, x) => Math.max(m, Number(x[1])), 0) + 1, antes = [];
-  pares.forEach(p => { const c = String(p[0]), v = String(p[1]); if (!/^(pl|fo|sm)\/[a-z0-9]{1,24}$/i.test(c) || v.length > 45000) throw Error('dato'); if (v) { if (c.slice(0, 3) !== 'fo/') JSON.parse(v); else if (!/^data:image\/(jpeg|png|webp);base64,[\w+\/=]+$/.test(v)) throw Error('dato'); }
+  pares.forEach(p => { const c = String(p[0]), v = String(p[1]); if (!/^(pl|fo|sm|av)\/[a-z0-9]{1,24}$/i.test(c) || v.length > 45000) throw Error('dato'); if (v) { if (c.slice(0, 3) !== 'fo/') JSON.parse(v); else if (!/^data:image\/(jpeg|png|webp);base64,[\w+\/=]+$/.test(v)) throw Error('dato'); }
     let i = l.findIndex(x => x[0] === c); antes.push(i < 0 ? '' : l[i][2]); if (i < 0) { i = l.length; l.push([]); } l[i] = [c, String(r), v];
     h.getRange(i + 2, 1, 1, 3).setNumberFormat('@').setValues([l[i]]); });
   memo().remove('app'); return antes;
