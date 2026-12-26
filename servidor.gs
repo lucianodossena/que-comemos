@@ -4,7 +4,7 @@
 function doPost(e) {
   try {
     const q = JSON.parse(e.postData.contents);
-    const que = { crear: crear, proponer: proponer, comunidad: comunidad, pendientes: pendientes, resolver: resolver, precios: precios, app: app, admClave: admClave, admPoner: admPoner, admPrecio: admPrecio, admHistoria: admHistoria, admCambio: admCambio, admDeshacer: admDeshacer, admResumen: admResumen, decidir: decidir };
+    const que = { crear: crear, proponer: proponer, comunidad: comunidad, pendientes: pendientes, resolver: resolver, precios: precios, app: app, admClave: admClave, admPoner: admPoner, admPrecio: admPrecio, admHistoria: admHistoria, admCambio: admCambio, admDeshacer: admDeshacer, admResumen: admResumen, admRescate: admRescate, admRecuperar: admRecuperar, decidir: decidir };
     return salida((que[q.a] || sincronizar)(q));
   } catch (x) { return salida({ error: String((x && x.message) || x) }); }
 }
@@ -138,7 +138,7 @@ function resolver(q) {
 /* ---- administrar la app: lo que se guarda acá les llega a todas las familias ----
    Solo entra la familia que revisa (la primera que se creó) y con su clave. Si se olvidan la clave,
    se borra la fila de la hoja «Administrar» y la app pide una nueva. */
-const ADM = ['familia', 'huella'], APP = ['clave', 'vuelta', 'valor'], CAM = ['id', 'fecha', 'quien', 'clave', 'antes'];
+const ADM = ['familia', 'huella', 'rescate'], APP = ['clave', 'vuelta', 'valor'], CAM = ['id', 'fecha', 'quien', 'clave', 'antes'];
 function claveDe(id) { const x = filas(hoja('Administrar'), 2).find(y => y[0] === id); return x ? x[1] : ''; }
 function admin(q) {
   const f = familia(q.k); if (!f.rev) throw Error('permiso');
@@ -153,6 +153,24 @@ function admClave(q) {
   if (hay) admin(q); if (String(q.nueva).length < 4) throw Error('corta');
   return trancado(() => { const h = hoja('Administrar', ADM), l = filas(h, 2), i = l.findIndex(x => x[0] === f.id);
     h.getRange((i < 0 ? l.length : i) + 2, 1, 1, 2).setNumberFormat('@').setValues([[f.id, huella(f.id + '|' + String(q.nueva))]]); return { c: [], ok: 1 }; });
+}
+/* ---- código de rescate: lo genera quien ya entra (con su clave) y se muestra una sola vez; sirve una vez para elegir otra clave ---- */
+const normRes = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function admRescate(q) {
+  const f = admin(q), cod = azar(10).toUpperCase();
+  return trancado(() => { const h = hoja('Administrar', ADM), l = filas(h, 2), i = l.findIndex(x => x[0] === f.id);
+    if (i < 0) throw Error('sinclave'); h.getRange(1, 3).setValue('rescate'); h.getRange(i + 2, 3).setNumberFormat('@').setValue(huella(f.id + '|r|' + cod));
+    return { c: [], r: cod.slice(0, 5) + '-' + cod.slice(5) }; });
+}
+function admRecuperar(q) {
+  const f = familia(q.k); if (!f.rev) throw Error('permiso');
+  const m = 'malr-' + f.id; if (Number(memo().get(m) || 0) >= 5) throw Error('espera');
+  if (String(q.nueva || '').length < 4) throw Error('corta');
+  return trancado(() => { const h = hoja('Administrar', ADM), l = h ? h.getLastRow() - 1 : 0, v = l > 0 ? h.getRange(2, 1, l, 3).getValues().map(x => x.map(String)) : [], i = v.findIndex(x => x[0] === f.id);
+    if (i < 0 || !v[i][2]) throw Error('sinrescate');
+    if (v[i][2] !== huella(f.id + '|r|' + normRes(q.cod))) { memo().put(m, String(Number(memo().get(m) || 0) + 1), 900); throw Error('rescate'); }
+    h.getRange(i + 2, 2, 1, 2).setNumberFormat('@').setValues([[huella(f.id + '|' + String(q.nueva)), '']]); memo().remove('mal-' + f.id); memo().remove(m);
+    return { c: [], ok: 1 }; });
 }
 function app(q) {
   const g = memo().get('app'); if (g !== null && Number(g) <= q.d) return { r: Number(g), l: [], c: [] };
