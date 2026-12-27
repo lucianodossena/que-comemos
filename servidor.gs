@@ -4,7 +4,7 @@
 function doPost(e) {
   try {
     const q = JSON.parse(e.postData.contents);
-    const que = { crear: crear, proponer: proponer, comunidad: comunidad, pendientes: pendientes, resolver: resolver, precios: precios, app: app, admClave: admClave, admPoner: admPoner, admPrecio: admPrecio, admHistoria: admHistoria, admCambio: admCambio, admDeshacer: admDeshacer, admResumen: admResumen, admRescate: admRescate, admRecuperar: admRecuperar, decidir: decidir };
+    const que = { crear: crear, proponer: proponer, comunidad: comunidad, pendientes: pendientes, resolver: resolver, precios: precios, app: app, admClave: admClave, admPoner: admPoner, admPrecio: admPrecio, admHistoria: admHistoria, admCambio: admCambio, admDeshacer: admDeshacer, admResumen: admResumen, admRescate: admRescate, admRecuperar: admRecuperar, decidir: decidir, avisosClave: avisosClave, avisar: avisar };
     return salida((que[q.a] || sincronizar)(q));
   } catch (x) { return salida({ error: String((x && x.message) || x) }); }
 }
@@ -100,6 +100,61 @@ function sincronizar(q) {
     return Object.assign({ r: r, no: no, c: l.filter(x => no.indexOf(x[0]) >= 0 || (Number(x[2]) > q.d && !mios[x[0]])).map(x => [x[0], Number(x[1]), x[3]]) }, extra);
   });
 }
+
+/* ---- avisos al celular ----
+   La app manda cada aviso ya cifrado para el aparato que lo recibe: acá solo se firma y se reparte.
+   La firma (ES256) no está en Apps Script, por eso está escrita acá. La llave se crea sola la primera vez y no sale del servidor. */
+const AVD = /^https:\/\/([\w-]+\.)*(google|googleapis|push\.apple|push\.services\.mozilla|notify\.windows)\.com\/[^\s<>"'`]{1,900}$/;
+const hx = s => BigInt('0x' + s), CP = hx('ffffffff00000001000000000000000000000000ffffffffffffffffffffffff'), CN = hx('ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551'),
+  CG = [hx('6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), hx('4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')], C0 = BigInt(0), C1 = BigInt(1), C2 = BigInt(2), C3 = BigInt(3), C8 = BigInt(8);
+const mod = (a, m) => { const r = a % m; return r < C0 ? r + m : r; };
+function inverso(a, m) { let x = mod(a, m), y = m, u = C1, v = C0; while (x > C1) { const c = y / x; [y, x] = [x, y - c * x]; [v, u] = [u, v - c * u]; } return mod(u, m); }
+/* k veces el punto base de la curva P-256 */
+function porBase(k) {
+  let X = C0, Y = C1, Z = C0; const x2 = CG[0], y2 = CG[1], b = k.toString(2), M = a => mod(a, CP);
+  for (let i = 0; i < b.length; i++) {
+    if (Z !== C0) { const d = M(Z * Z), g = M(Y * Y), be = M(X * g), al = M(C3 * (X - d) * (X + d)), x3 = M(al * al - C8 * be); Z = M(C2 * Y * Z); Y = M(al * (C2 * C2 * be - x3) - C8 * g * g); X = x3; }
+    if (b[i] === '1') {
+      if (Z === C0) { X = x2; Y = y2; Z = C1; }
+      else { const z = M(Z * Z), h = M(x2 * z - X), r = M(y2 * z * Z - Y), h2 = M(h * h), h3 = M(h * h2), v = M(X * h2), x3 = M(r * r - h3 - C2 * v); Y = M(r * (v - x3) - Y * h3); X = x3; Z = M(Z * h); }
+    }
+  }
+  const i = inverso(Z, CP), i2 = M(i * i); return [M(X * i2), M(Y * i2 * i)];
+}
+const hexa = l => l.map(x => ((x + 256) % 256).toString(16).padStart(2, '0')).join('');
+const deHexa = s => s.match(/../g).map(x => { const n = parseInt(x, 16); return n > 127 ? n - 256 : n; });
+const a32 = n => n.toString(16).padStart(64, '0');
+const web64 = x => Utilities.base64EncodeWebSafe(x).replace(/=+$/, '');
+const resumen = t => hexa(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, t));
+const alAzar = t => mod(hx(resumen(t + '|' + azar(64)) + resumen(azar(64) + '|' + t)), CN - C1) + C1;
+function llaveAvisos() {
+  const P = PropertiesService.getScriptProperties(), lee = () => JSON.parse(P.getProperty('avisos') || 'null');
+  return lee() || trancado(() => { let l = lee(); if (!l) { const d = alAzar('llave'), p = porBase(d); l = { d: a32(d), p: web64(deHexa('04' + a32(p[0]) + a32(p[1]))) }; P.setProperty('avisos', JSON.stringify(l)); } return l; });
+}
+function firmar(texto, d) {
+  const e = hx(resumen(texto)); let r = C0, s = C0;
+  while (r === C0 || s === C0) { const k = alAzar(d + texto); r = mod(porBase(k)[0], CN); s = mod(inverso(k, CN) * (e + r * hx(d)), CN); }
+  return web64(deHexa(a32(r) + a32(s)));
+}
+function permisoAviso(origen, l) {
+  const c = 'jwt-' + huella(origen + l.p), g = memo().get(c); if (g) return g;
+  const t = web64('{"typ":"JWT","alg":"ES256"}') + '.' + web64(JSON.stringify({ aud: origen, exp: Math.floor(Date.now() / 1000) + 43200, sub: 'https://lucianodossena.github.io/que-comemos/' }));
+  const v = 'vapid t=' + t + '.' + firmar(t, l.d) + ', k=' + l.p; memo().put(c, v, 18000); return v;
+}
+function avisosClave(q) { familia(q.k); return { c: [], p: llaveAvisos().p }; }
+function avisar(q) {
+  const f = familia(q.k); if (!Array.isArray(q.l) || !q.l.length || q.l.length > 40) throw Error('dato');
+  q.l.forEach(x => { if (!Array.isArray(x) || !AVD.test(String(x[0])) || !/^[A-Za-z0-9+\/=]{100,5400}$/.test(String(x[1]))) throw Error('dato'); });
+  tope('av-' + f.id, 200);
+  const l = llaveAvisos(), pide = q.l.map(x => ({ url: x[0], method: 'post', contentType: 'application/octet-stream', payload: Utilities.base64Decode(x[1]), muteHttpExceptions: true, followRedirects: false,
+    headers: { Authorization: permisoAviso(x[0].match(/^https:\/\/[^\/]+/)[0], l), 'Content-Encoding': 'aes128gcm', TTL: '21600', Urgency: 'high' } }));
+  let res; try { res = UrlFetchApp.fetchAll(pide).map(x => x.getResponseCode()); }
+  catch (x) { res = pide.map(p => { try { return UrlFetchApp.fetch(p.url, p).getResponseCode(); } catch (y) { return 0; } }); }
+  /* m: aparatos que ya no existen, para que la app los saque de su lista */
+  return { c: [], e: res, m: res.map((x, i) => x === 404 || x === 410 || x === 403 ? i : -1).filter(i => i >= 0) };
+}
+/* se corre una vez desde el editor, para dar el permiso de conectarse a internet */
+function darPermiso() { UrlFetchApp.fetch('https://lucianodossena.github.io/que-comemos/version.json'); return llaveAvisos().p; }
 
 /* ---- comunidad ---- */
 const PRO = ['id', 'estado', 'fecha', 'tipo', 'nombre', 'vuelta', 'dato'];
